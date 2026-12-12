@@ -13,6 +13,7 @@ pub const defaults: Configuration = @import("defaults/cecilia.zon");
 version: Version,
 training_override: TrainingOverride,
 hadal: Hadal,
+story_pilot: ?@import("StoryPilotConfig.zig") = null,
 
 pub const Version = struct {
     tag: []const u8,
@@ -152,6 +153,9 @@ pub fn updateFromFileOrExit(
 }
 
 fn verifyOrExit(conf: *const Configuration) void {
+    if (conf.story_pilot) |pilot| {
+        if (!pilot.valid()) fatal("invalid story_pilot: check IDs, states and unique triggers", .{});
+    }
     switch (conf.training_override) {
         .none => {},
         .combat_pause => |combat_pause| {

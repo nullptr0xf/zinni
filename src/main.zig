@@ -70,6 +70,7 @@ pub const Server = struct {
     sdk_account_storage: *sdk.Account.Storage,
     /// Guards `sdk_account_storage`.
     sdk_account_storage_mutex: Io.Mutex,
+    story_pilot_mutex: Io.Mutex = .init,
 };
 
 fn generalUsage(io: Io) noreturn {

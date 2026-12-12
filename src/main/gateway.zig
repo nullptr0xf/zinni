@@ -171,7 +171,43 @@ fn serveConnection(
             .conf = server.conf,
         };
 
-        try cecilia.commands.execute(&session);
+        const routed = story: {
+            const pilot = server.conf.story_pilot orelse break :story false;
+            if (!pilot.valid() or pilot.player_uid != client.player_uid or
+                (command.id != protobuf.gen.GetQuestDataCsReq.cmd_id and
+                    command.id != protobuf.gen.InteractWithUnitCsReq.cmd_id)) break :story false;
+
+            const address = connection.address;
+            const loopback = switch (address) {
+                .ip4 => |v| v.bytes[0] == 127,
+                .ip6 => |v| std.mem.eql(u8, &v.bytes, &[16]u8{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 }),
+            };
+            if (!loopback) break :story false;
+
+            // Same process, same record: serialize read/transition/replace before sending replies.
+            try server.story_pilot_mutex.lock(io);
+            defer server.story_pilot_mutex.unlock(io);
+            var path_buffer: [64]u8 = undefined;
+            const path = mem.print(&path_buffer, "{d}-{d}-{d}.story", .{
+                client.player_uid, pilot.introduction.quest_id, pilot.follow_up.quest_id,
+            }) catch unreachable;
+            const dir = server.storage.player_dir;
+            player.story_pilot = cecilia.StoryPilotStorage.read(io, dir, path) catch |err| switch (err) {
+                error.Canceled => |e| return e,
+                else => unavailable: {
+                    log.err("story record unreadable: {t}; pilot disabled for this request", .{err});
+                    break :unavailable null;
+                },
+            };
+
+            try cecilia.commands.execute(&session);
+            if (player.story_changed) cecilia.StoryPilotStorage.write(io, dir, path, player.story_pilot.?) catch |err| {
+                log.err("story progress not saved: {t}; dropping buffered acknowledgement", .{err});
+                return err;
+            };
+            break :story true;
+        };
+        if (!routed) try cecilia.commands.execute(&session);
 
         if (session.player.needs_save) {
             try player_storage.saveToFile(io, server.storage.player_dir, player_storage_file_path);

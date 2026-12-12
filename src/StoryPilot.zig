@@ -62,10 +62,10 @@ pub fn complete(self: *Story, id: Id) error{NotActive}!Change {
 
 // Keep this record separate from the existing player binary save layout.
 pub fn encode(self: Story) Record {
-    return .{ 'Z', 'Q', 'P', 1, @intFromEnum(self.phase) };
+    return .{ 'Z', 'Q', 'P', 1, @backingInt(self.phase) };
 }
 
-pub fn decode(bytes: []const u8) error{InvalidRecord, UnsupportedVersion}!Story {
+pub fn decode(bytes: []const u8) error{ InvalidRecord, UnsupportedVersion }!Story {
     if (bytes.len != 5 or !std.mem.eql(u8, bytes[0..3], "ZQP"))
         return error.InvalidRecord;
     if (bytes[3] != 1) return error.UnsupportedVersion;

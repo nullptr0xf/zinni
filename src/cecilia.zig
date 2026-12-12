@@ -28,3 +28,5 @@ pub fn Session(comptime message_name_literal: @EnumLiteral()) type {
 test {
     std.testing.refAllDecls(@This());
 }
+
+pub const StoryPilotStorage = @import("StoryPilotStorage.zig");

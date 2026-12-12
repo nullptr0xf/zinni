@@ -11,10 +11,42 @@ const StaticIntMap = cecilia.StaticIntMap;
 pub fn GetQuestDataCsReq(session: Session(.GetQuestDataCsReq)) !void {
     const request = try session.decodeBody();
 
-    return session.respond(.{
-        .quest_type = request.quest_type,
-        .quest_data = .{},
-    });
+    if (session.player.story_pilot) |story| {
+        const pilot = session.conf.story_pilot.?;
+        if (request.quest_type == 0 or request.quest_type == pilot.quest_type) {
+            var quests: [2]protobuf.gen.QuestInfo = undefined;
+            var finished: [2]u32 = undefined;
+            var quest_count: usize = 0;
+            var finish_count: usize = 0;
+            for ([_]@import("../StoryPilot.zig").Id{ .introduction, .follow_up }) |id| {
+                const quest_id = pilot.quest(id).quest_id;
+                const status = story.status(id);
+                switch (status) {
+                    .locked => {},
+                    .finished => {
+                        finished[finish_count] = quest_id;
+                        finish_count += 1;
+                    },
+                    .available, .active => {
+                        quests[quest_count] = .{
+                            .id = quest_id,
+                            .state = @fromBackingInt(if (status == .active) pilot.active_state else pilot.available_state),
+                        };
+                        quest_count += 1;
+                    },
+                }
+            }
+            return session.respond(.{
+                .quest_type = request.quest_type,
+                .quest_data = .{ .quest_collection_list = &.{.{
+                    .quest_type = pilot.quest_type,
+                    .quest_list = quests[0..quest_count],
+                    .finished_quest_id_list = finished[0..finish_count],
+                }} },
+            });
+        }
+    }
+    return session.respond(.{ .quest_type = request.quest_type, .quest_data = .{} });
 }
 
 pub fn GetHollowDataCsReq(session: Session(.GetHollowDataCsReq)) !void {

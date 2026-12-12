@@ -72,6 +72,12 @@ pub fn InteractWithUnitCsReq(session: Session(.InteractWithUnitCsReq)) !void {
 
     const request = try session.decodeBody();
 
+    const section_id = @backingInt(session.player.storage.main_city.section);
+    const pilot_objective = if (session.player.story_pilot != null)
+        session.conf.story_pilot.?.match(section_id, request.npc_tag_id, request.interact_id)
+    else
+        null;
+
     var action_buffer: [1024]u8 = undefined;
 
     const action: protobuf.gen.ActionInfo =
@@ -96,8 +102,21 @@ pub fn InteractWithUnitCsReq(session: Session(.InteractWithUnitCsReq)) !void {
                 .action_type = .SHOW_TELEPORT_UI,
                 .body = try encodeAction(protobuf.gen.ActionShowTeleportUi, &action_buffer, .{}),
             };
+        } else if (pilot_objective) |objective| pilot: {
+            if (!objective.apply(&session.player.story_pilot.?))
+                return session.success();
+            session.player.story_changed = true;
+            if (objective.trigger.tip_id == 0) return session.success();
+            break :pilot .{
+                .action_type = .SHOW_TIP,
+                .body = try encodeAction(protobuf.gen.ConfigShowTip, &action_buffer, .{
+                    .tip_id = objective.trigger.tip_id,
+                }),
+            };
         } else fallback: {
-            log.debug("unhandled interact: {d}", .{request.interact_id});
+            log.debug("unhandled interact: section={d} npc_tag={d} interaction={d}", .{
+                section_id, request.npc_tag_id, request.interact_id,
+            });
             break :fallback .{
                 .action_type = .SHOW_TIP,
                 .body = try encodeAction(protobuf.gen.ConfigShowTip, &action_buffer, .{
@@ -107,7 +126,7 @@ pub fn InteractWithUnitCsReq(session: Session(.InteractWithUnitCsReq)) !void {
         };
 
     try session.notify(protobuf.gen.SectionEventScNotify, .{
-        .section_id = @backingInt(session.player.storage.main_city.section),
+        .section_id = section_id,
         .action_list = &.{action},
     });
 

@@ -1,6 +1,8 @@
 storage: *Storage,
 temp: *Temporaries,
 needs_save: bool,
+story_pilot: ?@import("StoryPilot.zig") = null,
+story_changed: bool = false,
 sync: Sync,
 
 const Player = @This();
